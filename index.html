@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07030c">
+<title>peonies.py</title>
+<meta property="og:title" content="peonies.py">
+<meta property="og:description" content="python flower made of 'a's by giampy">
+<style>
+  html, body { margin: 0; height: 100%; background: #07030c; overflow: hidden; }
+  #col { position: fixed; top: 0; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100vw, calc(100vh * .62)); }
+  @supports (height: 100dvh) { #col { width: min(100vw, calc(100dvh * .62)); } }
+  canvas { width: 100%; height: 100%; display: block; touch-action: manipulation; }
+  #tit, #car { position: absolute; font-family: Menlo, "SF Mono", Monaco, Consolas, "DejaVu Sans Mono", monospace; pointer-events: none; }
+  #tit { left: 5%; top: 3.2%; opacity: 0; transition: opacity 3s ease; text-shadow: 0 0 14px #07030c, 0 0 4px #07030c; }
+  #tit.on { opacity: 1; }
+  #tit .f { color: #f6a9cb; font-size: clamp(20px, 5.4vw, 30px); letter-spacing: .04em; }
+  #tit .c { color: #6fa35a; font-size: clamp(11px, 2.9vw, 15px); margin-top: .55em; }
+  #car { inset: 0; display: flex; align-items: center; justify-content: center; color: #c79bc0; font-size: 13px; transition: opacity 1s; }
+  #car.off { opacity: 0; }
+</style>
+</head>
+<body>
+<div id="col">
+  <canvas id="c"></canvas>
+  <div id="tit"><div class="f">peonies.py</div><div class="c"># python flower made of 'a's by giampy</div></div>
+  <div id="car">caricando le peonie...</div>
+</div>
+<script>
+"use strict";
+// Stesso disegno di fiore.py, ma in WebGL: il bouquet e' fatto di punti, ogni cella e' una "a",
+// sotto scorre il codice vero del file Python.
+const cv = document.getElementById("c");
+const gl = cv.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
+if (!gl) document.getElementById("car").textContent = "serve un browser con WebGL2";
+
+const H = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n";
+const HASH = `float h(float n){ uint x = floatBitsToUint(n + 1.0)*747796405u + 2891336453u; x = ((x>>((x>>28u)+4u))^x)*277803737u; x = (x>>22u)^x; return float(x)*(1./4294967296.); }\n`;
+const VS = H + HASH + `
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec3 aCol; layout(location=3) in float aId;
+uniform vec3 uR0, uR1, uR2, uTgt, uC[21];
+uniform float uD, uT, uSize, uPx, uAsp;
+out vec3 vCol;
+vec3 rot(vec3 a){ return vec3(dot(uR0,a), dot(uR1,a), dot(uR2,a)); }
+void main(){
+  vec3 p = aPos*4.0, c = aId > 254.5 ? p : uC[int(aId+.5)];
+  float id = float(gl_VertexID), h1 = h(id), h2 = h(id+7.3), h3 = h(id+13.1);
+  float st = h(dot(c, vec3(7.1,3.3,5.7)));
+  p = c + (p-c)*(1. + .018*sin(uT*.5 + st*6.28));
+  float bl = smoothstep(0., 1., (uT-9.-st*3.)/5.);
+  p = c + (p-c)*mix(.6, 1., bl);
+  float delay = 4.5*clamp((p.z+2.4)/4.5,0.,1.) + 1.6*h1;
+  float e = clamp((uT-1.5-delay)/4., 0., 1.); e = e*e*e*(e*(e*6.-15.)+10.);
+  vec3 off = vec3((h2-.5)*7., (h3-.5)*7., 1.5+h1*4.);
+  float a = (1.-e)*2.6;
+  off.xy = mat2(cos(a),-sin(a),sin(a),cos(a))*off.xy;
+  p += off*(1.-e);
+  vec3 v = rot(p-uTgt), n = rot(normalize(aNrm));
+  vec3 L = normalize(vec3(-.45,-.5,.75)), Hh = normalize(L+vec3(0,-1,0));
+  float dif = abs(dot(n,L)), sp = pow(abs(dot(n,Hh)),26.), rim = pow(1.-abs(n.y),3.);
+  vec3 col = aCol*(.5+.8*dif)*mix(vec3(1.,.78,.92), vec3(1.), dif) + vec3(1.,.82,.9)*.2*sp + aCol*.3*rim;
+  float lu = dot(col, vec3(.3,.59,.11)); col = mix(vec3(lu), col, 1.4);
+  col *= mix(1., .8 + .5*st, step(1e-3, length(p-c)));
+  col += vec3(1.,.9,.95)*pow(max(0.,sin(uT*1.2+h2*80.)),80.)*step(.975,h3)*1.2;
+  vCol = mix(vec3(1.,.78,.88), col, e);
+  float dep = v.y + uD;
+  gl_Position = vec4(v.x*3.732/uAsp, v.z*3.732, (dep*40.3-24.)/39.7, dep);
+  gl_PointSize = max(2., uSize*uPx/max(dep,.3));
+}`;
+const VSB = H + `
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aCol;
+uniform vec3 uR0, uR1, uR2, uTgt, uPos, uRt, uFw, uUp;
+uniform float uS, uFlap, uD, uSize, uPx, uAsp, uHue;
+out vec3 vCol;
+void main(){
+  vec3 q = aPos;
+  vec3 w = uPos + uS*(uRt*q.x*cos(uFlap) + uFw*q.y + uUp*abs(q.x)*sin(uFlap)*q.z);
+  vec3 a = w-uTgt, v = vec3(dot(uR0,a), dot(uR1,a), dot(uR2,a));
+  float dep = v.y + uD;
+  gl_Position = vec4(v.x*3.732/uAsp, v.z*3.732, (dep*40.3-24.)/39.7, dep);
+  gl_PointSize = max(2., uSize*uPx/max(dep,.3));
+  vCol = mix(aCol, aCol.zyx*vec3(1.,.9,.55), uHue)*(1.05+.25*sin(uFlap*2.));
+}`;
+const VSP = H + HASH + `
+uniform vec3 uR0, uR1, uR2, uTgt;
+uniform float uD, uT, uSize, uPx, uAsp, uFade;
+out vec3 vCol;
+void main(){
+  float id = float(gl_VertexID), h1 = h(id), h2 = h(id+3.7), h3 = h(id+9.1);
+  float ph = fract(h2*13. + uT/(14.+10.*h3));
+  float ang = h1*6.283, R = 1.1 + 2.8*h3;
+  vec3 p = vec3(R*cos(ang) + .4*sin(uT*.4+id), R*sin(ang) + .4*cos(uT*.35+id*1.3), 3.4 - ph*6.4);
+  vec3 a = p-uTgt, v = vec3(dot(uR0,a), dot(uR1,a), dot(uR2,a));
+  float dep = v.y + uD, fin = smoothstep(0.,.1,ph)*smoothstep(1.,.88,ph);
+  gl_Position = vec4(v.x*3.732/uAsp, v.z*3.732, (dep*40.3-24.)/39.7, dep);
+  gl_PointSize = fin > .02 ? max(2., fin*uFade*uSize*uPx/max(dep,.3)) : 0.;
+  vCol = mix(vec3(1.,.78,.88), vec3(.96,.45,.66), h1)*(.8+.4*sin(uT*.8+id));
+}`;
+const FS = H + `in vec3 vCol; out vec4 o; void main(){ o = vec4(vCol, 1.); }`;
+const VSF = H + `out vec2 uv; void main(){ vec2 p = vec2(float(gl_VertexID&1), float(gl_VertexID>>1)); uv = p; gl_Position = vec4(p*2.-1., 0., 1.); }`;
+const FSA = H + `
+out vec4 o; uniform sampler2D uScene; uniform ivec2 uBlock;
+void main(){
+  ivec2 b = ivec2(gl_FragCoord.xy)*uBlock; vec3 s = vec3(0.), m = vec3(0.);
+  for(int y=0;y<uBlock.y;y++) for(int x=0;x<uBlock.x;x++){ vec3 t = texelFetch(uScene, b+ivec2(x,y), 0).rgb; s += t; m = max(m,t); }
+  o = vec4(mix(s/float(uBlock.x*uBlock.y), m, .25), 1.);
+}`;
+const FSC = H + HASH + `
+in vec2 uv; out vec4 o;
+uniform sampler2D uCells, uAtlas, uCode;
+uniform vec2 uGrid, uCell, uOrg;
+uniform float uT, uFade;
+void main(){
+  vec2 p = gl_FragCoord.xy - uOrg, cell = floor(p/uCell), loc = fract(p/uCell);
+  vec3 col = vec3(0.);
+  if(cell.x < uGrid.x && cell.y < uGrid.y){
+    vec3 c = texelFetch(uCells, ivec2(cell), 0).rgb;
+    c = max(c + 1.8*(c - textureLod(uCells, (cell+.5)/uGrid, 1.8).rgb), 0.);
+    float lum = dot(c, vec3(.3,.59,.11));
+    int rt = int(uGrid.y-1.-cell.y);
+    int cx = int(cell.x) + int(uT*(.4+1.4*h(float(rt))));
+    int ch = int(texelFetch(uCode, ivec2(cx & 511, rt & 255), 0).r*255. + .5);
+    float g = texture(uAtlas, (vec2(float(ch&15) + clamp(loc.x,.02,.98), float(ch>>4) + clamp(1.-loc.y,.02,.98)))/vec2(16.,6.)).r;
+    float lu0 = dot(c, vec3(.3,.59,.11)); vec3 e = mix(vec3(lu0), c, 1.35)*1.05; e = e/(1.+.5*e)*1.25;
+    col = e*mix(.12, 1.1, g)*smoothstep(.03,.08,lum);
+  }
+  col += textureLod(uCells, uv, 2.3).rgb*.16 + textureLod(uCells, uv, 4.).rgb*.14;
+  col += vec3(.5,.18,.28)*pow(1.-uv.y, 3.)*.16 + vec3(.04,.01,.09)*uv.y*.8;
+  vec2 d = uv-.5; col *= 1. - .7*dot(d,d);
+  o = vec4(col*uFade, 1.);
+}`;
+const FSK = H + `
+in vec2 uv; out vec4 o;
+uniform sampler2D uAtlas, uChars, uColors;
+uniform vec2 uCell, uPane;
+uniform float uScroll, uN, uFade;
+void main(){
+  vec2 p = gl_FragCoord.xy;
+  float py = uPane.y - p.y, top = uCell.y*.8;
+  vec3 col = vec3(.040,.020,.062);
+  col += vec3(.9,.36,.6)*(.55*smoothstep(3.,0.,py) + .10*smoothstep(uCell.y*2., 0., py));
+  if(py > top){
+    float lf = (py-top)/uCell.y + uScroll;
+    float line = mod(floor(lf), uN), fy = fract(lf);
+    float xp = p.x - uCell.x, cx = floor(xp/uCell.x), fx = fract(xp/uCell.x);
+    int ch = 0; vec3 tc = vec3(.85);
+    if(xp >= 0. && cx < 4.){
+      float n = line + 1., pw = pow(10., 3.-cx);
+      if(n >= pw || cx > 2.5){ ch = 16 + int(mod(floor(n/pw), 10.)); tc = vec3(.36,.33,.46); }
+    } else if(cx >= 5. && cx < 165.){
+      ivec2 q = ivec2(int(cx)-5, int(line));
+      ch = int(texelFetch(uChars, q, 0).r*255. + .5); tc = texelFetch(uColors, q, 0).rgb;
+    }
+    float g = ch > 0 ? texture(uAtlas, (vec2(float(ch&15) + clamp(fx,.02,.98), float(ch>>4) + clamp(fy,.02,.98)))/vec2(16.,6.)).r : 0.;
+    float vis = smoothstep(top, top + uCell.y*2.5, py) * smoothstep(uPane.y, uPane.y - uCell.y*2., py);
+    col = mix(col, tc, g*vis);
+  }
+  o = vec4(col*uFade, 1.);
+}`;
+
+// ---- piccoli attrezzi -----------------------------------------------------------------------
+const clip = (x) => Math.min(1, Math.max(0, x));
+const smooth = (x) => { x = clip(x); return x * x * (3 - 2 * x); };
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a) => { const l = Math.hypot(...a) + 1e-12; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+function volo(t, k) {                                       // la farfalla k vola piano intorno al bouquet
+  const w = .17 + .03 * k, a = k * 2.1;
+  const pos = (s) => [(2.1 + .3 * Math.sin(.4 * s + k)) * Math.cos(w * s + a), (1.9 + .3 * Math.sin(.3 * s)) * Math.sin(w * s + a),
+                      .7 + .8 * Math.sin(.13 * s + 1 + k) + .3 * Math.sin(.35 * s)];
+  const p = pos(t), avanti = unit(sub(pos(t + .1), p)), dx = unit(cross(avanti, [0, 0, 1]));
+  return { p, avanti, dx, su: cross(dx, avanti) };
+}
+
+function programma(vs, fs) {
+  const mk = (tipo, src) => { const s = gl.createShader(tipo); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, vs)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  p.loc = {}; return p;
+}
+function uni(p, o) {                                        // imposta gli uniform; quelli che lo shader non usa si ignorano
+  gl.useProgram(p);
+  for (const k in o) {
+    if (!(k in p.loc)) p.loc[k] = gl.getUniformLocation(p, k);
+    const l = p.loc[k], v = o[k]; if (!l) continue;
+    if (typeof v === "number") gl.uniform1f(l, v);
+    else if (v.int) gl["uniform" + v.length + "iv"](l, v);
+    else if (v.length === 2) gl.uniform2fv(l, v); else gl.uniform3fv(l, v);
+  }
+}
+const int = (...a) => Object.assign(a.length === 1 ? [a[0]] : a, { int: true });
+function seti(p, k, v) { gl.useProgram(p); const l = gl.getUniformLocation(p, k); if (l) gl.uniform1i(l, v); }
+
+function trama(w, h, interno, formato, tipo, dati, filtro, mip) {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, interno, w, h, 0, formato, tipo, dati);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : filtro);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filtro);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+function quadro(w, h, profondita, mip) {                    // una superficie su cui disegnare: { f: framebuffer, t: texture }
+  const t = trama(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null, gl.LINEAR, mip);
+  const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  let r = null;
+  if (profondita) { r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, r); }
+  return { f, t, r };
+}
+function elimina(q) { if (q) { gl.deleteFramebuffer(q.f); gl.deleteTexture(q.t); if (q.r) gl.deleteRenderbuffer(q.r); } }
+
+const FONT = 'Menlo, "SF Mono", Monaco, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace';
+function atlante(cw, ch, testo) {                           // le lettere in un'immagine 16x6, una per cella
+  const c = document.createElement("canvas"); c.width = 16 * cw; c.height = 6 * ch;
+  const x = c.getContext("2d"); x.fillStyle = "#000"; x.fillRect(0, 0, c.width, c.height);
+  x.font = "100px " + FONT; const adv = x.measureText("M").width / 100;
+  const size = testo ? cw / adv : Math.min(1.1 * ch, cw / (adv * .963));
+  x.font = size + "px " + FONT; x.fillStyle = "#fff"; x.textBaseline = "alphabetic";
+  for (let i = 0; i < 96; i++) x.fillText(String.fromCharCode(32 + i), (i % 16) * cw + (testo ? 0 : cw * .08), Math.floor(i / 16) * ch + ch * .5 + size * .27);
+  return trama(c.width, c.height, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, c, gl.LINEAR, false);
+}
+
+async function carica(url) {                                // i file sono compressi: si aprono qui
+  const r = await fetch(url); let b = await r.arrayBuffer(); const u = new Uint8Array(b);
+  if (u[0] === 0x1f && u[1] === 0x8b) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  return b;
+}
+
+// ---- tutto parte da qui ---------------------------------------------------------------------
+async function avvia() {
+  const [bF, bB, bC, meta] = await Promise.all([carica("fiore.bin.gz"), carica("farfalla.bin.gz"), carica("codice.bin.gz"),
+                                                fetch("meta.json").then((r) => r.json())]);
+  const prog = programma(VS, FS), progb = programma(VSB, FS), progp = programma(VSP, FS), progk = programma(VSF, FSK),
+        proga = programma(VSF, FSA), progc = programma(VSF, FSC);
+
+  const vaoF = gl.createVertexArray(); gl.bindVertexArray(vaoF);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, bF, gl.STATIC_DRAW);
+  const nF = bF.byteLength / 14;
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.SHORT, true, 14, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.BYTE, true, 14, 6);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.UNSIGNED_BYTE, true, 14, 9);
+  gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.UNSIGNED_BYTE, false, 14, 12);
+
+  const nB = new Uint32Array(bB, 0, 1)[0], vaoB = gl.createVertexArray(); gl.bindVertexArray(vaoB);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(bB, 4, nB * 3), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(bB, 4 + nB * 12, nB * 3), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.UNSIGNED_BYTE, true, 0, 0);
+
+  const vuoto = gl.createVertexArray();
+  const nK = new Uint32Array(bC, 0, 1)[0];
+  const tChars = trama(160, nK, gl.R8, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(bC, 4, nK * 160), gl.NEAREST, false);
+  const tColori = trama(160, nK, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array(bC, 4 + nK * 160, nK * 160 * 3), gl.NEAREST, false);
+  const tCodice = trama(512, 256, gl.R8, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(512 * 256).fill(65), gl.NEAREST, false);  // 65 = "a"
+
+  const CENTRI = new Float32Array(meta.centri.flat());
+  const INTRO = 13, T = 90, BASE = [0, 0, .55], D0 = 10, NPET = 550;
+  const S = { misura: "" };
+  const st = { t0: performance.now() };
+
+  function prepara(W, Hh, dpr) {
+    const k = W + "x" + Hh; if (S.misura === k) return; S.misura = k;
+    elimina(S.scena); elimina(S.celle);
+    const cw = Math.max(7, Math.round(3.6 * dpr)), ch = Math.round(1.5 * cw), hcode = Math.round(Hh * .34);
+    const cw2 = Math.max(9, Math.round(6.3 * dpr)), ch2 = Math.round(1.8 * cw2);
+    const cols = Math.floor(W / cw), righe = Math.floor((Hh - hcode) / ch);
+    Object.assign(S, { cw, ch, hcode, cw2, ch2, cols, righe,
+      scena: quadro(cols * 3, righe * 5, true, false), celle: quadro(cols, righe, false, true),
+      atl: atlante(cw, ch, false), atl2: atlante(cw2, ch2, true) });
+  }
+
+  function disegna(now) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = Math.max(2, Math.round(cv.clientWidth * dpr)), Hh = Math.max(2, Math.round(cv.clientHeight * dpr));
+    if (cv.width !== W || cv.height !== Hh) { cv.width = W; cv.height = Hh; }
+    prepara(W, Hh, dpr);
+    const tt = (now - st.t0) / 1000, { cols, righe, hcode } = S, sw = cols * 3, sh = righe * 5, asp = sw / sh;
+
+    // telecamera: un giro lentissimo e, ogni tanto, un avvicinamento dolce a una peonia
+    const ph = (Math.max(0, tt - INTRO) % T) / T;
+    const zoom = (a, b) => smooth(1.5 * Math.pow(Math.sin(Math.PI * clip((ph - a) / (b - a))), 2));
+    const za = tt < INTRO ? 0 : zoom(.06, .30), zb = tt < INTRO ? 0 : zoom(.50, .74), z = za + zb;
+    const mira = [0, 1, 2].map((i) => BASE[i] * (1 - z) + meta.eroe[i] * za + meta.secondo[i] * zb);
+    const D = D0 * Math.max(1, .55 / asp) * (1 - .38 * z) + (tt < INTRO ? 3.5 * (1 - smooth(tt / INTRO)) : 0);
+    const yaw = -.6 + tt * 2 * Math.PI / 120, pit = (27 + 28 * z + 3 * Math.sin(tt * .08)) * Math.PI / 180;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pit), sp = Math.sin(pit);
+    const Rz = [[cy, -sy, 0], [sy, cy, 0], [0, 0, 1]], Rx = [[1, 0, 0], [0, cp, -sp], [0, sp, cp]];
+    const M = [0, 1, 2].map((i) => [0, 1, 2].map((j) => Rx[i][0] * Rz[0][j] + Rx[i][1] * Rz[1][j] + Rx[i][2] * Rz[2][j]));
+    const cam = { uR0: M[0], uR1: M[1], uR2: M[2], uTgt: mira, uD: D, uPx: sh / (2 * Math.tan(15 * Math.PI / 180)), uAsp: asp, uT: tt };
+    const fade = smooth(tt / 4);
+
+    // 1) la scena, a bassa risoluzione
+    gl.bindFramebuffer(gl.FRAMEBUFFER, S.scena.f); gl.viewport(0, 0, sw, sh);
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+    gl.bindVertexArray(vuoto); uni(progp, { ...cam, uSize: .034, uFade: smooth((tt - 5) / 6) }); gl.drawArrays(gl.POINTS, 0, NPET);
+    gl.bindVertexArray(vaoF); uni(prog, { ...cam, uSize: .0165, uC: CENTRI }); gl.drawArrays(gl.POINTS, 0, nF);
+    gl.bindVertexArray(vaoB);
+    for (const k of [0, 1]) {
+      const f = volo(tt + 3 + k * 7, k), v = .65 + .35 * Math.sin(tt * .5 + k * 2);
+      uni(progb, { ...cam, uSize: .011, uPos: f.p, uFw: f.avanti, uRt: f.dx, uUp: f.su, uHue: k,
+                   uS: (k ? .24 : .3) * smooth((tt - 11) / 4), uFlap: .8 + .5 * Math.sin(tt * (k ? 5.5 : 6.5)) * v });
+      gl.drawArrays(gl.POINTS, 0, nB);
+    }
+    gl.disable(gl.DEPTH_TEST);
+
+    // 2) una cella = una lettera: colore medio di ogni cella
+    gl.bindFramebuffer(gl.FRAMEBUFFER, S.celle.f); gl.viewport(0, 0, cols, righe);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, S.scena.t);
+    gl.bindVertexArray(vuoto); seti(proga, "uScene", 0); uni(proga, { uBlock: int(3, 5) }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindTexture(gl.TEXTURE_2D, S.celle.t); gl.generateMipmap(gl.TEXTURE_2D);
+
+    // 3) sullo schermo: sopra il bouquet fatto di "a", sotto il codice che scorre
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, Hh); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.viewport(0, hcode, W, Hh - hcode);
+    [S.celle.t, S.atl, tCodice].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
+    seti(progc, "uCells", 0); seti(progc, "uAtlas", 1); seti(progc, "uCode", 2);
+    uni(progc, { uGrid: [cols, righe], uCell: [S.cw, S.ch], uOrg: [0, hcode], uT: tt, uFade: fade }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.viewport(0, 0, W, hcode);
+    [S.atl2, tChars, tColori].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
+    seti(progk, "uAtlas", 0); seti(progk, "uChars", 1); seti(progk, "uColors", 2);
+    uni(progk, { uCell: [S.cw2, S.ch2], uPane: [W, hcode], uScroll: tt * 1.8, uN: nK, uFade: smooth((tt - 2) / 4) }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.activeTexture(gl.TEXTURE0);
+    requestAnimationFrame(disegna);
+  }
+
+  document.getElementById("car").classList.add("off");
+  st.t0 = performance.now();
+  setTimeout(() => document.getElementById("tit").classList.add("on"), 1500);
+  cv.addEventListener("pointerdown", () => { st.t0 = performance.now(); });        // un tocco: il fiore si ricostruisce
+  requestAnimationFrame(disegna);
+}
+if (gl) avvia().catch((e) => { document.getElementById("car").textContent = "errore: " + e.message; console.error(e); });
+</script>
+</body>
+</html>
